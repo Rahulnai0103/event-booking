@@ -1,0 +1,172 @@
+import { useEffect, useState } from 'react';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { Link } from 'react-router-dom';
+import toast from 'react-hot-toast';
+import { QRCodeSVG } from 'qrcode.react';
+import { Calendar, MapPin, Ticket } from 'lucide-react';
+import { bookingsApi } from '../api/endpoints';
+import { formatBookingRef, formatCurrencyExact, formatDateTime } from '../lib/format';
+import { Button, EmptyState, ErrorState, Modal, SkeletonCard } from '../components/ui/Primitives';
+
+const CURATED_IMAGES = {
+  concert: 'https://images.unsplash.com/photo-1470229722913-7c0e2dbbafd3?auto=format&fit=crop&w=600&q=80',
+  conference: 'https://images.unsplash.com/photo-1540575467063-178a50c2df87?auto=format&fit=crop&w=600&q=80',
+  sports: 'https://images.unsplash.com/photo-1461896836934-ffe607ba8211?auto=format&fit=crop&w=600&q=80',
+  theatre: 'https://images.unsplash.com/photo-1507676184212-d03ab07a01bf?auto=format&fit=crop&w=600&q=80',
+  workshop: 'https://images.unsplash.com/photo-1517245386807-bb43f82c33c4?auto=format&fit=crop&w=600&q=80',
+  other: 'https://images.unsplash.com/photo-1511795409834-ef04bbd61622?auto=format&fit=crop&w=600&q=80',
+};
+
+export function MyBookingsPage() {
+  useEffect(() => { document.title = 'My Digital Passes · EventHive'; }, []);
+  const [statusFilter, setStatusFilter] = useState('');
+  const [cancelTarget, setCancelTarget] = useState(null);
+  const queryClient = useQueryClient();
+
+  const { data, isLoading, isError, error, refetch } = useQuery({
+    queryKey: ['bookings', statusFilter],
+    queryFn: () => bookingsApi.mine(statusFilter || undefined),
+  });
+
+  const cancelMutation = useMutation({
+    mutationFn: (id) => bookingsApi.cancel(id),
+    onSuccess: () => {
+      toast.success('Pass cancelled and seats returned to live pool.');
+      setCancelTarget(null);
+      queryClient.invalidateQueries({ queryKey: ['bookings'] });
+      queryClient.invalidateQueries({ queryKey: ['events'] });
+    },
+    onError: (err) => { toast.error(err.message); setCancelTarget(null); },
+  });
+
+  const items = data?.items || [];
+  const confirmedItems = items.filter((b) => b.status === 'confirmed');
+  const totalSpent = confirmedItems.reduce((sum, b) => sum + Number(b.total_price), 0);
+
+  return (
+    <main className="mx-auto max-w-5xl px-4 py-10 sm:px-6 lg:px-8">
+      <div className="mb-8 flex flex-col gap-4 rounded-2xl border border-white/10 bg-[#0E131F] p-7 shadow-2xl sm:flex-row sm:items-center sm:justify-between">
+        <div>
+          <h1 className="text-2xl font-extrabold text-white">Digital Pass Wallet</h1>
+          <p className="mt-1 text-sm text-slate-400">
+            {confirmedItems.length} active pass(es) · Total settled{' '}
+            <strong className="font-mono text-amber-400">{formatCurrencyExact(totalSpent)}</strong>
+          </p>
+        </div>
+        <div className="inline-flex rounded-xl border border-white/10 bg-[#07090E] p-1">
+          {[{ label: 'All', val: '' }, { label: 'Confirmed', val: 'confirmed' }, { label: 'Cancelled', val: 'cancelled' }].map((tab) => (
+            <button
+              key={tab.label}
+              type="button"
+              onClick={() => setStatusFilter(tab.val)}
+              className={`rounded-lg px-4 py-1.5 text-xs font-bold transition ${
+                statusFilter === tab.val ? 'bg-amber-500 text-slate-950' : 'text-slate-400 hover:text-white'
+              }`}
+            >
+              {tab.label}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {isLoading ? (
+        <div className="grid gap-4 sm:grid-cols-2"><SkeletonCard /><SkeletonCard /></div>
+      ) : isError ? (
+        <ErrorState message={error?.message || 'Failed to load bookings.'} onRetry={refetch} />
+      ) : items.length === 0 ? (
+        <EmptyState icon={Ticket} title="No passes in your wallet" description="Discover upcoming live events and lock your seats." action={<Link to="/"><Button variant="gradient">Explore Events</Button></Link>} />
+      ) : (
+        <div className="space-y-5">
+          {items.map((b) => {
+            const cancelled = b.status === 'cancelled';
+            const imgSrc =
+              b.event.image_url && !b.event.image_url.includes('picsum.photos')
+                ? b.event.image_url
+                : CURATED_IMAGES[b.event.category] || CURATED_IMAGES.other;
+
+            return (
+              <div
+                key={b.id}
+                className={`relative flex flex-col overflow-hidden rounded-2xl border bg-[#0E131F] shadow-xl transition md:flex-row ${
+                  cancelled ? 'border-white/[0.06] opacity-60 grayscale' : 'border-white/15 ticket-shimmer'
+                }`}
+              >
+                <div className="relative h-40 w-full shrink-0 md:h-auto md:w-52 bg-slate-950">
+                  <img src={imgSrc} alt={b.event.name} className="h-full w-full object-cover" />
+                  <div className="absolute inset-0 bg-gradient-to-t from-[#0E131F] via-transparent to-transparent" />
+                  <span className="absolute bottom-3 left-3.5 font-mono text-xs font-bold text-amber-400">
+                    #{b.event.event_code}
+                  </span>
+                </div>
+
+                <div className="relative hidden md:flex flex-col items-center justify-between border-r-2 border-dashed border-white/15 py-2">
+                  <div className="-mt-5 h-6 w-6 rounded-full bg-[#07090E] border border-white/15" />
+                  <div className="-mb-5 h-6 w-6 rounded-full bg-[#07090E] border border-white/15" />
+                </div>
+
+                <div className="flex flex-1 flex-col justify-between gap-4 p-6 sm:flex-row sm:items-center">
+                  <div className="space-y-2">
+                    <div className="flex flex-wrap items-center gap-2.5">
+                      <span className="rounded-md border border-amber-500/30 bg-amber-500/10 px-2.5 py-0.5 font-mono text-xs font-bold text-amber-300">
+                        {formatBookingRef(b.id)}
+                      </span>
+                      {cancelled ? (
+                        <span className="rounded-full border border-red-500/30 bg-red-500/10 px-2.5 py-0.5 text-xs font-bold text-red-400">
+                          {b.cancel_reason === 'event_deleted' ? 'Cancelled · Event Removed' : 'Cancelled'}
+                        </span>
+                      ) : (
+                        <span className="rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-0.5 text-xs font-bold text-emerald-400">
+                          ● Active Pass
+                        </span>
+                      )}
+                    </div>
+
+                    <h3 className="text-xl font-extrabold text-white">{b.event.name}</h3>
+
+                    <div className="flex flex-wrap gap-x-5 gap-y-1 text-xs font-medium text-slate-400">
+                      <span className="flex items-center gap-1.5"><MapPin className="h-3.5 w-3.5 text-amber-400" /> {b.event.venue}</span>
+                      <span className="flex items-center gap-1.5"><Calendar className="h-3.5 w-3.5 text-amber-400" /> {formatDateTime(b.event.start_time)}</span>
+                    </div>
+
+                    <div className="pt-1 font-mono text-xs text-slate-300">
+                      {b.tickets} PASS(ES) × {formatCurrencyExact(b.unit_price)} ={' '}
+                      <span className="text-sm font-extrabold text-amber-400">{formatCurrencyExact(b.total_price)}</span>
+                    </div>
+                  </div>
+
+                  <div className="flex items-center gap-4">
+                    {!cancelled && (
+                      <div className="flex flex-col items-center rounded-xl bg-white p-2 shadow-md">
+                        <QRCodeSVG value={`EVENTHIVE|PASS:${formatBookingRef(b.id)}|EVENT:${b.event.event_code}|QTY:${b.tickets}`} size={68} />
+                        <span className="mt-1 font-mono text-[8px] font-bold text-slate-900">GATE PASS</span>
+                      </div>
+                    )}
+                    {b.can_cancel && (
+                      <Button variant="danger" onClick={() => setCancelTarget(b)}>
+                        Cancel
+                      </Button>
+                    )}
+                  </div>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      )}
+
+      <Modal open={Boolean(cancelTarget)} onClose={() => setCancelTarget(null)} title="Release Reservation?">
+        {cancelTarget && (
+          <div className="space-y-4">
+            <p className="text-sm text-slate-300">
+              Releasing <strong className="text-white">{cancelTarget.tickets} pass(es)</strong> for <strong className="text-white">{cancelTarget.event.name}</strong> will return those seats to public inventory immediately.
+            </p>
+            <div className="flex justify-end gap-3">
+              <Button variant="secondary" onClick={() => setCancelTarget(null)}>Keep Pass</Button>
+              <Button variant="danger" loading={cancelMutation.isPending} onClick={() => cancelMutation.mutate(cancelTarget.id)}>Confirm Release</Button>
+            </div>
+          </div>
+        )}
+      </Modal>
+    </main>
+  );
+}
