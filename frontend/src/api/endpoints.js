@@ -1,4 +1,4 @@
-import { apiClient } from './client';
+﻿import { apiClient } from './client';
 
 export const authApi = {
   login: (payload) => apiClient.post('/auth/login', payload).then((r) => r.data),
@@ -25,4 +25,9 @@ export const paymentsApi = {
 export const bookingsApi = {
   mine: (status) => apiClient.get('/bookings/me', { params: status ? { status } : {} }).then((r) => r.data),
   cancel: (id) => apiClient.post(`/bookings/${id}/cancel`).then((r) => r.data),
+  checkIn: (rawRef) => apiClient.post(`/bookings/${encodeURIComponent(rawRef)}/check-in`).then((r) => r.data),
+};
+
+export const promoApi = {
+  validate: (payload) => apiClient.post('/promo/validate', payload).then((r) => r.data),
 };

@@ -1,0 +1,67 @@
+﻿from datetime import datetime, timedelta
+import logging
+import secrets
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+from app.core.clock import Clock
+from app.core.config import Settings
+from app.core.exceptions import InvalidCredentials
+from app.core.security import BcryptHasher, JwtTokenService
+from app.models.enums import Role
+from app.models.user import User
+
+logger = logging.getLogger(__name__)
+
+# In-memory OTP store keyed by normalised +91XXXXXXXXXX phone number
+_OTP_STORE: dict[str, tuple[str, datetime]] = {}
+
+
+class OtpAuthService:
+    def __init__(self, session: Session, settings: Settings, tokens: JwtTokenService, clock: Clock) -> None:
+        self._session = session
+        self._settings = settings
+        self._tokens = tokens
+        self._clock = clock
+
+    def send_otp(self, phone: str) -> tuple[str, int, str, str | None]:
+        now = self._clock.now()
+        code = f"{secrets.randbelow(900000) + 100000}"
+        _OTP_STORE[phone] = (code, now + timedelta(minutes=5))
+        logger.info("[LOCAL OTP] Generated OTP for %s: %s", phone, code)
+        return phone, 300, "local_system", code
+
+    def verify_otp(self, phone: str, otp: str, name: str | None = None) -> tuple[User, str, int]:
+        now = self._clock.now()
+        record = _OTP_STORE.get(phone)
+        if record is None:
+            raise InvalidCredentials("No active OTP found for this mobile number. Please request a new OTP.")
+
+        expected_code, expires_at = record
+        if now > expires_at:
+            _OTP_STORE.pop(phone, None)
+            raise InvalidCredentials("This OTP has expired. Please request a new one.")
+
+        if not secrets.compare_digest(otp.strip(), expected_code):
+            raise InvalidCredentials("Incorrect OTP code. Please check and try again.")
+
+        _OTP_STORE.pop(phone, None)
+
+        user = self._session.scalar(select(User).where(User.phone == phone))
+        if user is None:
+            digits = phone.removeprefix("+91")
+            display_name = (name or "").strip() or f"Guest {digits[-4:]}"
+            hasher = BcryptHasher(rounds=self._settings.bcrypt_rounds)
+            user = User(
+                name=display_name,
+                email=f"mobile_{digits}@eventhive.local",
+                phone=phone,
+                password_hash=hasher.hash(secrets.token_urlsafe(16)),
+                role=Role.USER,
+                created_at=now,
+            )
+            self._session.add(user)
+            self._session.commit()
+            self._session.refresh(user)
+
+        token = self._tokens.create_access_token(user.id, user.role.value, now)
+        return user, token, self._tokens.expires_in_seconds

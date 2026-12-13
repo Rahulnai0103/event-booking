@@ -86,7 +86,7 @@ export function Modal({ open, onClose, title, children, maxWidth = 'max-w-lg' })
 export function Stepper({ value, onChange, min = 1, max = 10 }) {
   const clamp = (n) => Math.max(min, Math.min(max, Number.isFinite(n) ? Math.floor(n) : min));
   return (
-    <div className="inline-flex items-center rounded-xl border border-white/15 bg-[#07090E] p-1">
+    <div className="inline-flex items-center rounded-xl border border-white/15 bg-[rgb(9_7_14_/_0%)] p-1">
       <button type="button" aria-label="Decrease tickets" disabled={value <= min} onClick={() => onChange(clamp(value - 1))} className="flex h-9 w-9 items-center justify-center rounded-lg bg-white/[0.07] text-white hover:bg-white/15 disabled:opacity-30">
         <Minus className="h-4 w-4" />
       </button>

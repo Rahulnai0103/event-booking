@@ -105,7 +105,7 @@ export function BookModal({ event, open, onClose }) {
             <QRCodeSVG value={`EVENTHIVE|PASS:${formatBookingRef(confirmedBooking.id)}|EVENT:${event.event_code}|QTY:${confirmedBooking.tickets}`} size={136} />
             <span className="mt-2 font-mono text-[10px] font-bold text-slate-900">SCAN AT VENUE GATE</span>
           </div>
-          <div className="rounded-xl border border-white/10 bg-[#07090E] p-3.5 text-sm text-slate-300">
+          <div className="rounded-xl border border-white/10 bg-[rgb(9_7_14_/_0%)] p-3.5 text-sm text-slate-300">
             {confirmedBooking.tickets} Pass(es) · {tier} · Paid{' '}
             <strong className="font-mono text-amber-400">{formatCurrencyExact(confirmedBooking.total_price)}</strong>
           </div>
@@ -160,7 +160,7 @@ export function BookModal({ event, open, onClose }) {
         </div>
       ) : (
         <div className="space-y-5">
-          <div className="rounded-xl border border-white/10 bg-[#07090E] p-4">
+          <div className="rounded-xl border border-white/10 bg-[rgb(9_7_14_/_0%)] p-4">
             <div className="flex items-center justify-between">
               <span className="font-mono text-xs text-amber-400">#{event.event_code}</span>
               <span className="font-mono text-xs text-emerald-400">{event.seats_available} seats available</span>

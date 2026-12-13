@@ -7,6 +7,10 @@
     scroll-behavior: smooth;
     color-scheme: dark;
   }
+  body {
+    background-color: #07090E;
+    color: #F8FAFC;
+  }
   h1, h2, h3, h4 {
     font-family: 'Plus Jakarta Sans', system-ui, sans-serif;
   }
@@ -20,13 +24,59 @@
     linear-gradient(to bottom, rgba(255, 255, 255, 0.03) 1px, transparent 1px);
 }
 
+/* Live concert atmospheric stage backdrop */
+.concert-backdrop {
+  position: relative;
+  background-color: #07090E;
+  background-image:
+    radial-gradient(ellipse 80% 45% at 50% -6%, rgba(245, 158, 11, 0.22), transparent 70%),
+    radial-gradient(circle at 16% 20%, rgba(219, 39, 119, 0.16), transparent 48%),
+    radial-gradient(circle at 84% 24%, rgba(99, 102, 241, 0.18), transparent 50%),
+    radial-gradient(ellipse 65% 40% at 50% 96%, rgba(124, 58, 237, 0.14), transparent 72%);
+}
+
+.concert-beams {
+  pointer-events: none;
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  overflow: hidden;
+  background:
+    conic-gradient(from 164deg at 20% 0%, transparent 0deg, rgba(251, 191, 36, 0.09) 14deg, transparent 32deg),
+    conic-gradient(from 196deg at 80% 0%, transparent 0deg, rgba(236, 72, 153, 0.09) 14deg, transparent 32deg),
+    conic-gradient(from 180deg at 50% 0%, transparent 0deg, rgba(129, 140, 248, 0.08) 18deg, transparent 38deg);
+  filter: blur(28px);
+  animation: concertPulse 7s ease-in-out infinite alternate;
+}
+
+.concert-vignette {
+  pointer-events: none;
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  background: radial-gradient(circle at 50% 35%, transparent 45%, rgba(4, 6, 11, 0.72) 100%);
+}
+
+@keyframes concertPulse {
+  0% {
+    opacity: 0.72;
+    transform: scale(1);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1.04);
+  }
+}
+
 @keyframes pulseGlow {
   0%, 100% { opacity: 0.45; transform: scale(1) translate(0, 0); }
   50% { opacity: 0.75; transform: scale(1.08) translate(12px, -12px); }
 }
+
 .animate-aurora {
   animation: pulseGlow 9s ease-in-out infinite;
 }
+
 .animate-aurora-delayed {
   animation: pulseGlow 11s ease-in-out 3s infinite;
 }
@@ -35,6 +85,7 @@
   0% { transform: translateX(-100%) skewX(-15deg); }
   100% { transform: translateX(250%) skewX(-15deg); }
 }
+
 .ticket-shimmer::after {
   content: '';
   position: absolute;
@@ -43,6 +94,15 @@
   background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.09), transparent);
   animation: shimmerSweep 4.5s infinite;
   pointer-events: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .concert-beams,
+  .animate-aurora,
+  .animate-aurora-delayed,
+  .ticket-shimmer::after {
+    animation: none;
+  }
 }
 
 ::-webkit-scrollbar { width: 6px; height: 6px; }

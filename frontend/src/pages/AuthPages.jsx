@@ -1,318 +1,346 @@
-import { useEffect, useState } from 'react';
+﻿import { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { useQueryClient } from '@tanstack/react-query';
-import { Eye, EyeOff, KeyRound, Lock, Mail, Phone, ShieldCheck, Smartphone, Ticket, User } from 'lucide-react';
 import toast from 'react-hot-toast';
-import { authApi, eventsApi } from '../api/endpoints';
+import { Eye, EyeOff, KeyRound, Lock, LogIn, User, UserCheck } from 'lucide-react';
+import { authApi } from '../api/endpoints';
 import { useAuth } from '../context/AuthContext';
-import { Button, ImageCollage } from '../components/ui/Primitives';
+import { Button } from '../components/ui/Primitives';
 
-function AuthShell({ title, subtitle, children }) {
+function normalizeContact(raw) {
+  const cleaned = String(raw || '').trim();
+  if (!cleaned) return { kind: '', value: '', phone: null, email: '' };
+  if (cleaned.includes('@')) {
+    const lower = cleaned.toLowerCase();
+    return { kind: 'email', value: lower, phone: null, email: lower };
+  }
+  const digits = cleaned.replace(/\D/g, '');
+  const normalizedPhone =
+    digits.length === 10
+      ? `+91${digits}`
+      : digits.startsWith('91') && digits.length === 12
+        ? `+${digits}`
+        : cleaned;
+  const fallbackEmail = `mobile_${digits.slice(-10) || 'user'}@eventhive.local`;
+  return { kind: 'phone', value: normalizedPhone, phone: normalizedPhone, email: fallbackEmail };
+}
+
+export function LoginPage() {
+  useEffect(() => {
+    document.title = 'Sign In · EventHive';
+  }, []);
+
+  const authCtx = useAuth();
+  const navigate = useNavigate();
+
+  const [userId, setUserId] = useState('');
+  const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
+  const [loading, setLoading] = useState(false);
+  const [errorMsg, setErrorMsg] = useState('');
+
+  const completeAuth = (authData) => {
+    const token = authData?.access_token || authData?.token || '';
+    if (typeof authCtx?.saveSession === 'function') {
+      authCtx.saveSession(authData);
+    } else if (typeof authCtx?.login === 'function') {
+      authCtx.login(token || authData, authData?.user);
+    } else if (typeof authCtx?.setSession === 'function') {
+      authCtx.setSession(authData);
+    }
+    toast.success('Signed in to EventHive.');
+    navigate('/events', { replace: true });
+  };
+
+  const handleLogin = async (e) => {
+    e.preventDefault();
+    setErrorMsg('');
+    const rawId = userId.trim();
+    if (!rawId || !password) {
+      setErrorMsg('Enter your ID (email or mobile number) and password.');
+      return;
+    }
+
+    setLoading(true);
+    try {
+      const parsed = normalizeContact(rawId);
+      const payload =
+        parsed.kind === 'email'
+          ? { email: parsed.email, password }
+          : { email: parsed.email, phone: parsed.phone, password };
+      const authData = await authApi.login(payload);
+      completeAuth(authData);
+    } catch (err) {
+      setErrorMsg(err?.message || 'Invalid ID or password.');
+    } finally {
+      setLoading(false);
+    }
+  };
+
   return (
-    <div className="min-h-screen grid lg:grid-cols-2 bg-[#07090E] text-slate-100">
-      <div className="hidden lg:flex flex-col justify-between p-12 border-r border-white/[0.08] bg-spatial-grid relative overflow-hidden">
-        <div className="pointer-events-none absolute -left-24 -top-24 h-96 w-96 rounded-full bg-amber-500/15 blur-[120px]" />
-        <div className="flex items-center gap-2.5 text-2xl font-extrabold text-white relative z-10">
-          <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-br from-amber-400 to-orange-600 text-slate-950">
-            <Ticket className="h-5 w-5" />
-          </span>
-          <span>Event<span className="text-amber-400">Hive</span></span>
+    <div className="min-h-screen flex items-center justify-center bg-[#07090E] px-4 py-12 text-slate-100">
+      <div className="w-full max-w-md rounded-2xl border border-white/10 bg-[#0E131F]/95 p-7 shadow-2xl space-y-6">
+        <div>
+          <h1 className="text-2xl font-extrabold text-white">Sign in to EventHive</h1>
+          <p className="mt-1 text-sm text-slate-400">
+            Enter your email or mobile number and password
+          </p>
         </div>
-        <div className="my-auto max-w-lg space-y-6 relative z-10">
-          <div className="inline-flex items-center gap-2 rounded-full border border-amber-500/30 bg-amber-500/10 px-3.5 py-1 font-mono text-xs font-bold text-amber-300">
-            <ShieldCheck className="h-3.5 w-3.5" /> OTP + JWT + RAZORPAY VERIFIED
-          </div>
-          <h1 className="text-4xl font-extrabold leading-tight text-white">
-            Instant mobile OTP login & <span className="text-amber-400">zero-oversale</span> box office.
-          </h1>
-          <p className="text-slate-400">Sign in via mobile OTP or email credentials, pay via Razorpay UPI QR, and receive scannable digital passes.</p>
-          <ImageCollage />
-        </div>
-        <p className="font-mono text-xs text-slate-500 relative z-10">© 2026 EVENTHIVE TICKETING ENGINE</p>
-      </div>
 
-      <div className="flex items-center justify-center px-4 py-12 sm:px-8">
-        <div className="w-full max-w-md rounded-2xl border border-white/10 bg-[#0E131F] p-8 shadow-2xl">
-          <h2 className="text-2xl font-extrabold text-white">{title}</h2>
-          <p className="mt-1 text-sm text-slate-400">{subtitle}</p>
-          <div className="mt-6">{children}</div>
+        {errorMsg && (
+          <div role="alert" className="rounded-xl border border-red-500/35 bg-red-950/35 px-3.5 py-2.5 text-xs text-red-300">
+            {errorMsg}
+          </div>
+        )}
+
+        <form onSubmit={handleLogin} className="space-y-4">
+          <div>
+            <label className="block font-mono text-xs uppercase text-slate-400 mb-1.5">
+              ID (Email or Mobile Number)
+            </label>
+            <div className="relative">
+              <User className="pointer-events-none absolute left-3.5 top-3 h-4 w-4 text-amber-400" />
+              <input
+                type="text"
+                required
+                value={userId}
+                onChange={(e) => setUserId(e.target.value)}
+                placeholder="rahul.nai0103@gmail.com or 9580586781"
+                className="w-full rounded-xl border border-white/15 bg-[#090C14] py-2.5 pl-10 pr-3 font-mono text-sm text-white"
+              />
+            </div>
+          </div>
+
+          <div>
+            <label className="block font-mono text-xs uppercase text-slate-400 mb-1.5">
+              Password
+            </label>
+            <div className="relative">
+              <Lock className="pointer-events-none absolute left-3.5 top-3 h-4 w-4 text-amber-400" />
+              <input
+                type={showPassword ? 'text' : 'password'}
+                required
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                placeholder="Enter your password"
+                className="w-full rounded-xl border border-white/15 bg-[#090C14] py-2.5 pl-10 pr-10 text-sm text-white"
+              />
+              <button
+                type="button"
+                onClick={() => setShowPassword((prev) => !prev)}
+                aria-label={showPassword ? 'Hide password' : 'Show password'}
+                className="absolute right-3 top-2.5 text-slate-400 hover:text-amber-300"
+              >
+                {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+              </button>
+            </div>
+          </div>
+
+          <Button type="submit" variant="primary" className="w-full" loading={loading}>
+            Sign In
+          </Button>
+        </form>
+
+        <div className="border-t border-white/10 pt-4 text-center text-xs text-slate-400">
+          Need an account?{' '}
+          <Link to="/register" className="inline-flex items-center gap-1 font-bold text-amber-400 hover:underline">
+            <UserCheck className="h-3.5 w-3.5" /> Register with OTP
+          </Link>
         </div>
       </div>
     </div>
   );
 }
 
-export function LoginPage() {
-  useEffect(() => { document.title = 'Sign in · EventHive'; }, []);
-  const [mode, setMode] = useState('otp'); // 'otp' | 'email'
-  const [phone, setPhone] = useState('');
-  const [otpSent, setOtpSent] = useState(false);
-  const [otp, setOtp] = useState('');
-  const [devOtpHint, setDevOtpHint] = useState('');
+export function RegisterPage() {
+  useEffect(() => {
+    document.title = 'Create Account · EventHive';
+  }, []);
 
-  const [email, setEmail] = useState('');
-  const [password, setPassword] = useState('');
-  const [showPw, setShowPw] = useState(false);
-  const [error, setError] = useState('');
-  const [pending, setPending] = useState(false);
-
-  const { saveSession } = useAuth();
   const navigate = useNavigate();
-  const queryClient = useQueryClient();
 
-  const completeLogin = (data) => {
-    saveSession(data);
-    queryClient.prefetchQuery({ queryKey: ['events', 'list', { page: 1, page_size: 12 }], queryFn: () => eventsApi.list({ page: 1, page_size: 12 }) });
-    navigate(data.user.role === 'admin' ? '/admin' : '/', { replace: true });
-  };
+  const [name, setName] = useState('');
+  const [contact, setContact] = useState('');
+  const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
+  const [otpSent, setOtpSent] = useState(false);
+  const [otpCode, setOtpCode] = useState('');
+  const [loading, setLoading] = useState(false);
+  const [errorMsg, setErrorMsg] = useState('');
 
-  const handleSendOtp = async (e) => {
+  const handleSendRegisterOtp = async (e) => {
     e.preventDefault();
-    setError('');
-    setPending(true);
+    setErrorMsg('');
+    const parsed = normalizeContact(contact);
+    if (!name.trim() || !parsed.value || password.length < 8) {
+      setErrorMsg('Enter your name, mobile/email, and a password of at least 8 characters.');
+      return;
+    }
+
+    setLoading(true);
     try {
-      const res = await authApi.sendOtp(phone);
+      await authApi.sendOtp(parsed.value);
       setOtpSent(true);
-      if (res.dev_otp) {
-        setDevOtpHint(res.dev_otp);
-        toast.success(`OTP sent to ${res.phone} (Demo SMS: ${res.dev_otp})`);
-      } else {
-        toast.success(`6-digit OTP sent via SMS to ${res.phone}`);
-      }
+      toast.success('OTP generated. Check your backend PowerShell window.');
     } catch (err) {
-      setError(err.message);
+      setErrorMsg(err?.message || 'Could not send registration OTP.');
     } finally {
-      setPending(false);
+      setLoading(false);
     }
   };
 
-  const handleVerifyOtp = async (e) => {
+  const handleVerifyAndRegister = async (e) => {
     e.preventDefault();
-    setError('');
-    setPending(true);
-    try {
-      const data = await authApi.verifyOtp({ phone, otp });
-      toast.success('Mobile number verified!');
-      completeLogin(data);
-    } catch (err) {
-      setError(err.message);
-    } finally {
-      setPending(false);
+    setErrorMsg('');
+    const cleanOtp = String(otpCode || '').trim();
+    if (!cleanOtp) {
+      setErrorMsg('Enter the 6-digit OTP printed in PowerShell.');
+      return;
     }
-  };
 
-  const handleEmailLogin = async (e) => {
-    e.preventDefault();
-    setError('');
-    setPending(true);
+    const parsed = normalizeContact(contact);
+    setLoading(true);
     try {
-      const data = await authApi.login({ email, password });
-      completeLogin(data);
+      await authApi.verifyOtp({
+        phone: parsed.value,
+        otp: cleanOtp,
+        code: cleanOtp,
+        name: name.trim(),
+      });
+
+      await authApi.register({
+        name: name.trim(),
+        email: parsed.email,
+        phone: parsed.phone,
+        password,
+      });
+
+      toast.success('Registration verified. Please sign in with your ID and password.');
+      navigate('/login', { replace: true });
     } catch (err) {
-      setError(err.message);
+      setErrorMsg(err?.message || 'Registration or OTP verification failed.');
     } finally {
-      setPending(false);
+      setLoading(false);
     }
   };
 
   return (
-    <AuthShell title="Sign in to EventHive" subtitle="Verify via Mobile OTP or sign in with your email">
-      {/* Dual Auth Mode Switcher */}
-      <div className="mb-6 grid grid-cols-2 rounded-xl border border-white/10 bg-[#07090E] p-1">
-        <button
-          type="button"
-          onClick={() => { setMode('otp'); setError(''); }}
-          className={`flex items-center justify-center gap-2 rounded-lg py-2 text-xs font-bold transition ${
-            mode === 'otp' ? 'bg-amber-500 text-slate-950' : 'text-slate-400 hover:text-white'
-          }`}
-        >
-          <Smartphone className="h-3.5 w-3.5" /> Mobile OTP
-        </button>
-        <button
-          type="button"
-          onClick={() => { setMode('email'); setError(''); }}
-          className={`flex items-center justify-center gap-2 rounded-lg py-2 text-xs font-bold transition ${
-            mode === 'email' ? 'bg-amber-500 text-slate-950' : 'text-slate-400 hover:text-white'
-          }`}
-        >
-          <Mail className="h-3.5 w-3.5" /> Email & Password
-        </button>
-      </div>
+    <div className="min-h-screen flex items-center justify-center bg-[#07090E] px-4 py-12 text-slate-100">
+      <div className="w-full max-w-md rounded-2xl border border-white/10 bg-[#0E131F]/95 p-7 shadow-2xl space-y-6">
+        <div>
+          <h1 className="text-2xl font-extrabold text-white">Create an account</h1>
+          <p className="mt-1 text-sm text-slate-400">
+            Enter your details, verify the OTP from PowerShell, then sign in on Login
+          </p>
+        </div>
 
-      {error && <div role="alert" className="mb-4 rounded-xl border border-red-500/30 bg-red-950/30 p-3 text-sm text-red-300">{error}</div>}
+        {errorMsg && (
+          <div role="alert" className="rounded-xl border border-red-500/35 bg-red-950/35 px-3.5 py-2.5 text-xs text-red-300">
+            {errorMsg}
+          </div>
+        )}
 
-      {mode === 'otp' ? (
-        !otpSent ? (
-          <form onSubmit={handleSendOtp} className="space-y-4">
+        {!otpSent ? (
+          <form onSubmit={handleSendRegisterOtp} className="space-y-4">
             <div>
-              <label htmlFor="otp-phone" className="block text-xs font-bold uppercase tracking-wider text-slate-400 mb-1.5">
-                Mobile Number (+91)
+              <label className="block font-mono text-xs uppercase text-slate-400 mb-1.5">
+                Username / Full Name
+              </label>
+              <input
+                type="text"
+                required
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+                placeholder="Abhishek Kanojia"
+                className="w-full rounded-xl border border-white/15 bg-[#090C14] py-2.5 px-3 text-sm text-white"
+              />
+            </div>
+
+            <div>
+              <label className="block font-mono text-xs uppercase text-slate-400 mb-1.5">
+                Mobile Number or Email
+              </label>
+              <input
+                type="text"
+                required
+                value={contact}
+                onChange={(e) => setContact(e.target.value)}
+                placeholder="9580586781 or rahul.nai0103@gmail.com"
+                className="w-full rounded-xl border border-white/15 bg-[#090C14] py-2.5 px-3 font-mono text-sm text-white"
+              />
+            </div>
+
+            <div>
+              <label className="block font-mono text-xs uppercase text-slate-400 mb-1.5">
+                Password (8+ characters)
               </label>
               <div className="relative">
-                <Phone className="pointer-events-none absolute left-3.5 top-3.5 h-4 w-4 text-amber-400" />
                 <input
-                  id="otp-phone"
-                  type="tel"
+                  type={showPassword ? 'text' : 'password'}
                   required
-                  autoFocus
-                  value={phone}
-                  onChange={(e) => setPhone(e.target.value)}
-                  placeholder="9876543210"
-                  className="w-full rounded-xl border-white/15 bg-[#07090E] pl-10 font-mono text-white placeholder:text-slate-500 focus:border-amber-400"
+                  minLength={8}
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  placeholder="Create a password (8+ chars)"
+                  className="w-full rounded-xl border border-white/15 bg-[#090C14] py-2.5 pl-3 pr-10 text-sm text-white"
                 />
+                <button
+                  type="button"
+                  onClick={() => setShowPassword((prev) => !prev)}
+                  aria-label={showPassword ? 'Hide password' : 'Show password'}
+                  className="absolute right-3 top-2.5 text-slate-400 hover:text-amber-300"
+                >
+                  {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                </button>
               </div>
-              <p className="mt-1.5 text-xs text-slate-500">We will send a 6-digit verification OTP to your mobile number first.</p>
             </div>
-            <Button type="submit" variant="primary" loading={pending} className="w-full">
-              {pending ? 'Sending OTP…' : 'Send OTP to Mobile'}
+
+            <Button type="submit" variant="primary" className="w-full" loading={loading}>
+              Send OTP &amp; Continue
             </Button>
           </form>
         ) : (
-          <form onSubmit={handleVerifyOtp} className="space-y-4">
-            {devOtpHint && (
-              <div className="rounded-xl border border-amber-500/30 bg-amber-500/10 p-3 font-mono text-xs text-amber-300">
-                SMS OTP Dispatched: <strong>{devOtpHint}</strong>
-              </div>
-            )}
+          <form onSubmit={handleVerifyAndRegister} className="space-y-4">
             <div>
-              <label htmlFor="otp-code" className="block text-xs font-bold uppercase tracking-wider text-slate-400 mb-1.5">
-                Enter 6-Digit OTP sent to {phone}
+              <label className="block font-mono text-xs uppercase text-slate-400 mb-1.5">
+                Enter 6-Digit OTP From PowerShell
               </label>
               <div className="relative">
-                <KeyRound className="pointer-events-none absolute left-3.5 top-3.5 h-4 w-4 text-amber-400" />
+                <KeyRound className="pointer-events-none absolute left-3.5 top-3 h-4 w-4 text-amber-400" />
                 <input
-                  id="otp-code"
                   type="text"
-                  inputMode="numeric"
-                  maxLength={6}
                   required
-                  autoFocus
-                  value={otp}
-                  onChange={(e) => setOtp(e.target.value.replace(/\D/g, ''))}
-                  placeholder="••••••"
-                  className="w-full rounded-xl border-white/15 bg-[#07090E] pl-10 font-mono text-lg tracking-[0.4em] text-amber-400 focus:border-amber-400"
+                  maxLength={6}
+                  value={otpCode}
+                  onChange={(e) => setOtpCode(e.target.value)}
+                  placeholder="123456"
+                  className="w-full rounded-xl border border-amber-400/60 bg-[#090C14] py-2.5 pl-10 pr-3 font-mono text-sm tracking-widest text-white"
                 />
               </div>
             </div>
-            <Button type="submit" variant="primary" loading={pending} disabled={otp.length !== 6} className="w-full">
-              {pending ? 'Verifying OTP…' : 'Verify OTP & Sign In'}
+
+            <Button type="submit" variant="primary" className="w-full" loading={loading}>
+              Verify OTP &amp; Go to Login
             </Button>
-            <button
-              type="button"
-              onClick={() => { setOtpSent(false); setOtp(''); setDevOtpHint(''); }}
-              className="w-full text-center text-xs font-semibold text-slate-400 hover:text-amber-400"
-            >
-              Change mobile number or resend OTP
-            </button>
+
+            <div className="text-center">
+              <button
+                type="button"
+                onClick={() => { setOtpSent(false); setOtpCode(''); setErrorMsg(''); }}
+                className="text-xs text-slate-400 hover:text-amber-300"
+              >
+                Change details or resend OTP
+              </button>
+            </div>
           </form>
-        )
-      ) : (
-        <form onSubmit={handleEmailLogin} className="space-y-4">
-          <div>
-            <label htmlFor="login-email" className="block text-xs font-bold uppercase tracking-wider text-slate-400 mb-1.5">Email address</label>
-            <div className="relative">
-              <Mail className="pointer-events-none absolute left-3.5 top-3.5 h-4 w-4 text-amber-400" />
-              <input id="login-email" type="email" required autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="demo@eventhive.dev" className="w-full rounded-xl border-white/15 bg-[#07090E] pl-10 text-white focus:border-amber-400" />
-            </div>
-          </div>
-          <div>
-            <label htmlFor="login-password" className="block text-xs font-bold uppercase tracking-wider text-slate-400 mb-1.5">Password</label>
-            <div className="relative">
-              <Lock className="pointer-events-none absolute left-3.5 top-3.5 h-4 w-4 text-amber-400" />
-              <input id="login-password" type={showPw ? 'text' : 'password'} required autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} placeholder="••••••••" className="w-full rounded-xl border-white/15 bg-[#07090E] pl-10 pr-10 text-white focus:border-amber-400" />
-              <button type="button" onClick={() => setShowPw((s) => !s)} className="absolute right-3 top-3 text-slate-400 hover:text-white">{showPw ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}</button>
-            </div>
-          </div>
-          <Button type="submit" variant="primary" loading={pending} className="w-full">{pending ? 'Signing in…' : 'Sign in with Email'}</Button>
-        </form>
-      )}
+        )}
 
-      <p className="mt-6 text-center text-sm text-slate-400">
-        New to EventHive? <Link to="/register" className="font-semibold text-amber-400 hover:underline">Create an account</Link>
-      </p>
-    </AuthShell>
-  );
-}
-
-export function RegisterPage() {
-  useEffect(() => { document.title = 'Create account · EventHive'; }, []);
-  const [name, setName] = useState('');
-  const [email, setEmail] = useState('');
-  const [phone, setPhone] = useState('');
-  const [password, setPassword] = useState('');
-  const [confirm, setConfirm] = useState('');
-  const [fieldErrors, setFieldErrors] = useState({});
-  const [pending, setPending] = useState(false);
-  const { saveSession } = useAuth();
-  const navigate = useNavigate();
-
-  const hasLen = password.length >= 8;
-  const hasLetter = /[A-Za-z]/.test(password);
-  const hasDigit = /\d/.test(password);
-
-  const handleSubmit = async (e) => {
-    e.preventDefault();
-    const errs = {};
-    if (name.trim().length < 2) errs.name = 'Enter at least 2 characters.';
-    if (!hasLen || !hasLetter || !hasDigit) errs.password = 'Password must be 8+ characters with a letter and a digit.';
-    if (password !== confirm) errs.confirm = 'Passwords do not match.';
-    setFieldErrors(errs);
-    if (Object.keys(errs).length > 0) return;
-
-    setPending(true);
-    try {
-      const data = await authApi.register({ name: name.trim(), email, phone: phone || null, password });
-      saveSession(data);
-      toast.success(`Welcome, ${data.user.name}!`);
-      navigate('/', { replace: true });
-    } catch (err) {
-      setFieldErrors({ ...err.fieldErrors, email: err.code === 'EMAIL_TAKEN' ? err.message : err.fieldErrors?.email });
-    } finally {
-      setPending(false);
-    }
-  };
-
-  return (
-    <AuthShell title="Create your account" subtitle="Register with email and optional mobile number">
-      <form onSubmit={handleSubmit} className="space-y-4">
-        <div>
-          <label htmlFor="reg-name" className="block text-xs font-bold uppercase tracking-wider text-slate-400 mb-1">Full name</label>
-          <div className="relative">
-            <User className="pointer-events-none absolute left-3.5 top-3.5 h-4 w-4 text-amber-400" />
-            <input id="reg-name" type="text" required autoFocus value={name} onChange={(e) => setName(e.target.value)} className="w-full rounded-xl border-white/15 bg-[#07090E] pl-10 text-white" />
-          </div>
-          {fieldErrors.name && <p className="mt-1 text-xs text-red-400">{fieldErrors.name}</p>}
+        <div className="border-t border-white/10 pt-4 text-center text-xs text-slate-400">
+          Already registered?{' '}
+          <Link to="/login" className="inline-flex items-center gap-1 font-bold text-amber-400 hover:underline">
+            <LogIn className="h-3.5 w-3.5" /> Sign in with ID &amp; Password
+          </Link>
         </div>
-        <div>
-          <label htmlFor="reg-email" className="block text-xs font-bold uppercase tracking-wider text-slate-400 mb-1">Email address</label>
-          <div className="relative">
-            <Mail className="pointer-events-none absolute left-3.5 top-3.5 h-4 w-4 text-amber-400" />
-            <input id="reg-email" type="email" required autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} className="w-full rounded-xl border-white/15 bg-[#07090E] pl-10 text-white" />
-          </div>
-          {fieldErrors.email && <p className="mt-1 text-xs text-red-400">{fieldErrors.email}</p>}
-        </div>
-        <div>
-          <label htmlFor="reg-phone" className="block text-xs font-bold uppercase tracking-wider text-slate-400 mb-1">Mobile Number (for OTP login)</label>
-          <div className="relative">
-            <Phone className="pointer-events-none absolute left-3.5 top-3.5 h-4 w-4 text-amber-400" />
-            <input id="reg-phone" type="tel" value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="9876543210" className="w-full rounded-xl border-white/15 bg-[#07090E] pl-10 font-mono text-white" />
-          </div>
-          {fieldErrors.phone && <p className="mt-1 text-xs text-red-400">{fieldErrors.phone}</p>}
-        </div>
-        <div>
-          <label htmlFor="reg-password" className="block text-xs font-bold uppercase tracking-wider text-slate-400 mb-1">Password</label>
-          <input id="reg-password" type="password" required autoComplete="new-password" value={password} onChange={(e) => setPassword(e.target.value)} className="w-full rounded-xl border-white/15 bg-[#07090E] text-white" />
-          <p className="mt-1 text-xs text-slate-500">8+ chars {hasLen ? '✓' : '✗'} · letter {hasLetter ? '✓' : '✗'} · number {hasDigit ? '✓' : '✗'}</p>
-          {fieldErrors.password && <p className="mt-1 text-xs text-red-400">{fieldErrors.password}</p>}
-        </div>
-        <div>
-          <label htmlFor="reg-confirm" className="block text-xs font-bold uppercase tracking-wider text-slate-400 mb-1">Confirm password</label>
-          <input id="reg-confirm" type="password" required autoComplete="new-password" value={confirm} onChange={(e) => setConfirm(e.target.value)} className="w-full rounded-xl border-white/15 bg-[#07090E] text-white" />
-          {fieldErrors.confirm && <p className="mt-1 text-xs text-red-400">{fieldErrors.confirm}</p>}
-        </div>
-        <Button type="submit" variant="primary" loading={pending} className="w-full">{pending ? 'Creating account…' : 'Create account'}</Button>
-        <p className="text-center text-sm text-slate-400">Already registered? <Link to="/login" className="font-semibold text-amber-400 hover:underline">Sign in</Link></p>
-      </form>
-    </AuthShell>
+      </div>
+    </div>
   );
 }

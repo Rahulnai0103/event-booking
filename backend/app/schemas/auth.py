@@ -4,6 +4,16 @@ from app.models.enums import Role
 
 
 def _clean_phone(raw: str) -> str:
+    cleaned = (raw or "").strip()
+    if "@" in cleaned:
+        local, _, domain = cleaned.lower().partition("@")
+        if not local or "." not in domain:
+            raise ValueError("Enter a valid email address.")
+        return f"{local}@{domain}"
+    return _clean_phone_number(cleaned)
+
+
+def _clean_phone_number(raw: str) -> str:
     digits = re.sub(r"\D", "", raw)
     if len(digits) == 12 and digits.startswith("91"):
         digits = digits[2:]

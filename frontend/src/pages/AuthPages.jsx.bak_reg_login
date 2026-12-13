@@ -1,0 +1,368 @@
+﻿import { useEffect, useState } from 'react';
+import { Link, useNavigate } from 'react-router-dom';
+import toast from 'react-hot-toast';
+import { KeyRound, Lock, Mail, Phone, UserPlus } from 'lucide-react';
+import { authApi } from '../api/endpoints';
+import { useAuth } from '../context/AuthContext';
+import { Button } from '../components/ui/Primitives';
+
+function normalizePhone(raw) {
+  const cleaned = String(raw || '').trim();
+  if (!cleaned) return '';
+  if (cleaned.includes('@')) return cleaned.toLowerCase();
+  const digits = cleaned.replace(/\D/g, '');
+  if (digits.length === 10) return `+91${digits}`;
+  if (digits.startsWith('91') && digits.length === 12) return `+${digits}`;
+  return cleaned;
+}
+
+export function LoginPage() {
+  useEffect(() => {
+    document.title = 'Sign In · EventHive';
+  }, []);
+
+  const authCtx = useAuth();
+  const navigate = useNavigate();
+
+  const [mode, setMode] = useState('otp');
+  const [phoneInput, setPhoneInput] = useState('');
+  const [otpSent, setOtpSent] = useState(false);
+  const [otpCode, setOtpCode] = useState('');
+
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [loading, setLoading] = useState(false);
+  const [errorMsg, setErrorMsg] = useState('');
+
+  const completeAuth = (authData) => {
+    const token = authData?.access_token || authData?.token || '';
+    if (typeof authCtx?.saveSession === 'function') {
+      authCtx.saveSession(authData);
+    } else if (typeof authCtx?.login === 'function') {
+      authCtx.login(token || authData, authData?.user);
+    } else if (typeof authCtx?.setSession === 'function') {
+      authCtx.setSession(authData);
+    } else {
+      if (token) {
+        localStorage.setItem('eventhive_token', token);
+        localStorage.setItem('access_token', token);
+        localStorage.setItem('token', token);
+      }
+      if (authData?.user) {
+        localStorage.setItem('eventhive_user', JSON.stringify(authData.user));
+      }
+    }
+    toast.success('Signed in to EventHive.');
+    navigate('/events', { replace: true });
+  };
+
+  const handleSendOtp = async (e) => {
+    e.preventDefault();
+    setErrorMsg('');
+    const normalized = normalizePhone(phoneInput);
+    if (!normalized) {
+      setErrorMsg('Enter a valid 10-digit mobile number.');
+      return;
+    }
+    setLoading(true);
+    try {
+      const res = await authApi.sendOtp(normalized);
+      setOtpSent(true);
+      toast.success(`OTP generated for ${res?.phone || normalized}. Check backend PowerShell.`);
+    } catch (err) {
+      setErrorMsg(err?.message || 'Could not generate OTP.');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleVerifyOtp = async (e) => {
+    e.preventDefault();
+    const cleanOtp = String(otpCode || '').trim();
+    if (!cleanOtp) {
+      setErrorMsg('Enter the 6-digit OTP printed in PowerShell.');
+      return;
+    }
+    const normalized = normalizePhone(phoneInput);
+    setErrorMsg('');
+    setLoading(true);
+    try {
+      const authData = await authApi.verifyOtp({
+        phone: normalized,
+        otp: cleanOtp,
+        code: cleanOtp,
+      });
+      completeAuth(authData);
+    } catch (err) {
+      setErrorMsg(err?.message || 'Invalid OTP.');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handlePasswordLogin = async (e) => {
+    e.preventDefault();
+    setErrorMsg('');
+    setLoading(true);
+    try {
+      const authData = await authApi.login({ email: email.trim(), password });
+      completeAuth(authData);
+    } catch (err) {
+      setErrorMsg(err?.message || 'Invalid email or password.');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  return (
+    <div className="min-h-screen flex items-center justify-center bg-[#07090E] px-4 py-12 text-slate-100">
+      <div className="w-full max-w-md rounded-2xl border border-white/10 bg-[#0E131F]/95 p-7 shadow-2xl space-y-6">
+        <div>
+          <h1 className="text-2xl font-extrabold text-white">Sign in to EventHive</h1>
+          <p className="mt-1 text-sm text-slate-400">
+            Verify via Mobile OTP or sign in with your email and password
+          </p>
+        </div>
+
+        <div className="grid grid-cols-2 rounded-xl border border-white/10 bg-[#090C14] p-1 gap-1">
+          <button
+            type="button"
+            onClick={() => { setMode('otp'); setErrorMsg(''); }}
+            className={`rounded-lg py-2 text-xs font-bold transition ${
+              mode === 'otp' ? 'bg-amber-500 text-slate-950' : 'text-slate-400 hover:text-white'
+            }`}
+          >
+            Mobile OTP
+          </button>
+          <button
+            type="button"
+            onClick={() => { setMode('password'); setErrorMsg(''); }}
+            className={`rounded-lg py-2 text-xs font-bold transition ${
+              mode === 'password' ? 'bg-amber-500 text-slate-950' : 'text-slate-400 hover:text-white'
+            }`}
+          >
+            Email & Password
+          </button>
+        </div>
+
+        {errorMsg && (
+          <div role="alert" className="rounded-xl border border-red-500/35 bg-red-950/35 px-3.5 py-2.5 text-xs text-red-300">
+            {errorMsg}
+          </div>
+        )}
+
+        {mode === 'otp' ? (
+          !otpSent ? (
+            <form onSubmit={handleSendOtp} className="space-y-4">
+              <div>
+                <label className="block font-mono text-xs uppercase text-slate-400 mb-1.5">
+                  Mobile Number (+91) or Email
+                </label>
+                <div className="relative">
+                  <Phone className="pointer-events-none absolute left-3.5 top-3 h-4 w-4 text-amber-400" />
+                  <input
+                    type="tel"
+                    required
+                    value={phoneInput}
+                    onChange={(e) => setPhoneInput(e.target.value)}
+                    placeholder="9580586781 or rahul.nai0103@gmail.com"
+                    className="w-full rounded-xl border border-white/15 bg-[#090C14] py-2.5 pl-10 pr-3 font-mono text-sm text-white"
+                  />
+                </div>
+              </div>
+              <Button type="submit" variant="primary" className="w-full" loading={loading}>
+                Send OTP
+              </Button>
+            </form>
+          ) : (
+            <form onSubmit={handleVerifyOtp} className="space-y-4">
+              <div>
+                <label className="block font-mono text-xs uppercase text-slate-400 mb-1.5">
+                  Enter 6-Digit OTP Sent to {normalizePhone(phoneInput)}
+                </label>
+                <div className="relative">
+                  <KeyRound className="pointer-events-none absolute left-3.5 top-3 h-4 w-4 text-amber-400" />
+                  <input
+                    type="text"
+                    required
+                    maxLength={6}
+                    value={otpCode}
+                    onChange={(e) => setOtpCode(e.target.value)}
+                    placeholder="123456"
+                    className="w-full rounded-xl border border-amber-400/60 bg-[#090C14] py-2.5 pl-10 pr-3 font-mono text-sm tracking-widest text-white"
+                  />
+                </div>
+              </div>
+
+              <Button type="submit" variant="primary" className="w-full" loading={loading}>
+                Verify OTP & Sign In
+              </Button>
+
+              <div className="text-center">
+                <button
+                  type="button"
+                  onClick={() => { setOtpSent(false); setOtpCode(''); setErrorMsg(''); }}
+                  className="text-xs text-slate-400 hover:text-amber-300"
+                >
+                  Change mobile number or resend OTP
+                </button>
+              </div>
+            </form>
+          )
+        ) : (
+          <form onSubmit={handlePasswordLogin} className="space-y-4">
+            <div>
+              <label className="block font-mono text-xs uppercase text-slate-400 mb-1.5">Email</label>
+              <div className="relative">
+                <Mail className="pointer-events-none absolute left-3.5 top-3 h-4 w-4 text-slate-400" />
+                <input
+                  type="email"
+                  required
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  className="w-full rounded-xl border border-white/15 bg-[#090C14] py-2.5 pl-10 pr-3 text-sm text-white"
+                />
+              </div>
+            </div>
+            <div>
+              <label className="block font-mono text-xs uppercase text-slate-400 mb-1.5">Password</label>
+              <div className="relative">
+                <Lock className="pointer-events-none absolute left-3.5 top-3 h-4 w-4 text-slate-400" />
+                <input
+                  type="password"
+                  required
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  className="w-full rounded-xl border border-white/15 bg-[#090C14] py-2.5 pl-10 pr-3 text-sm text-white"
+                />
+              </div>
+            </div>
+            <Button type="submit" variant="primary" className="w-full" loading={loading}>
+              Sign In
+            </Button>
+          </form>
+        )}
+
+        <div className="border-t border-white/10 pt-4 text-center text-xs text-slate-400">
+          New to EventHive?{' '}
+          <Link to="/register" className="inline-flex items-center gap-1 font-bold text-amber-400 hover:underline">
+            <UserPlus className="h-3.5 w-3.5" /> Create an account
+          </Link>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+export function RegisterPage() {
+  useEffect(() => {
+    document.title = 'Create Account · EventHive';
+  }, []);
+
+  const authCtx = useAuth();
+  const navigate = useNavigate();
+  const [name, setName] = useState('');
+  const [contact, setContact] = useState('');
+  const [password, setPassword] = useState('');
+  const [loading, setLoading] = useState(false);
+  const [errorMsg, setErrorMsg] = useState('');
+
+  const handleRegister = async (e) => {
+    e.preventDefault();
+    setErrorMsg('');
+    setLoading(true);
+    try {
+      const cleanedContact = contact.trim();
+      const isEmail = cleanedContact.includes('@');
+      const digits = cleanedContact.replace(/\D/g, '');
+      const normalizedPhone = digits.length === 10
+        ? `+91${digits}`
+        : (digits.startsWith('91') && digits.length === 12 ? `+${digits}` : cleanedContact);
+      const resolvedEmail = isEmail
+        ? cleanedContact.toLowerCase()
+        : `mobile_${digits.slice(-10) || 'user'}@eventhive.local`;
+
+      const authData = await authApi.register({
+        name: name.trim(),
+        email: resolvedEmail,
+        phone: isEmail ? null : normalizedPhone,
+        password,
+      });
+      const token = authData?.access_token || authData?.token || '';
+      if (typeof authCtx?.saveSession === 'function') {
+        authCtx.saveSession(authData);
+      } else if (typeof authCtx?.login === 'function') {
+        authCtx.login(token || authData, authData?.user);
+      } else if (typeof authCtx?.setSession === 'function') {
+        authCtx.setSession(authData);
+      }
+      toast.success('Account created.');
+      navigate('/events', { replace: true });
+    } catch (err) {
+      setErrorMsg(err?.message || 'Registration failed.');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  return (
+    <div className="min-h-screen flex items-center justify-center bg-[#07090E] px-4 py-12 text-slate-100">
+      <div className="w-full max-w-md rounded-2xl border border-white/10 bg-[#0E131F]/95 p-7 shadow-2xl space-y-6">
+        <div>
+          <h1 className="text-2xl font-extrabold text-white">Create an account</h1>
+          <p className="mt-1 text-sm text-slate-400">Join EventHive to reserve passes and manage bookings</p>
+        </div>
+
+        {errorMsg && (
+          <div role="alert" className="rounded-xl border border-red-500/35 bg-red-950/35 px-3.5 py-2.5 text-xs text-red-300">
+            {errorMsg}
+          </div>
+        )}
+
+        <form onSubmit={handleRegister} className="space-y-4">
+          <div>
+            <label className="block font-mono text-xs uppercase text-slate-400 mb-1.5">Full Name</label>
+            <input
+              type="text"
+              required
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              className="w-full rounded-xl border border-white/15 bg-[#090C14] py-2.5 px-3 text-sm text-white"
+            />
+          </div>
+          <div>
+            <label className="block font-mono text-xs uppercase text-slate-400 mb-1.5">Mobile Number or Email</label>
+            <input
+              type="text"
+              required
+              value={contact}
+              onChange={(e) => setContact(e.target.value)}
+              placeholder="+919580586781 or rahul.nai0103@gmail.com"
+              className="w-full rounded-xl border border-white/15 bg-[#090C14] py-2.5 px-3 font-mono text-sm text-white"
+            />
+          </div>
+          <div>
+            <label className="block font-mono text-xs uppercase text-slate-400 mb-1.5">Password</label>
+            <input
+              type="password"
+              required
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              className="w-full rounded-xl border border-white/15 bg-[#090C14] py-2.5 px-3 text-sm text-white"
+            />
+          </div>
+          <Button type="submit" variant="primary" className="w-full" loading={loading}>
+            Create Account
+          </Button>
+        </form>
+
+        <div className="border-t border-white/10 pt-4 text-center text-xs text-slate-400">
+          Already have an account?{' '}
+          <Link to="/login" className="font-bold text-amber-400 hover:underline">
+            Sign in
+          </Link>
+        </div>
+      </div>
+    </div>
+  );
+}
